@@ -94,6 +94,7 @@ v_color[i] = illumination.getVector4(1.0);   // Vertex Shader
 | Flat | 每像素，但輸入整面相同 | 無實質變化 | 面與面邊界明顯 | 本實作仍逐像素計算 |
 | Gouraud | 每頂點 | 顏色 | 漸層平滑，高光易失真 | 低 |
 | Phong | 每像素 | 位置、法向量 | 最平滑，高光準確 | 高 |
+<img width="733" height="438" alt="image" src="https://github.com/user-attachments/assets/afc0399d-7865-4fac-b5c1-2e3337ca05e2" />
 
 ### 2.8 Bonus：Texture Shader
 
