@@ -1,104 +1,121 @@
-# Lab 4
-follow instruction: https://hackmd.io/@lab31718/CGlab4
+# CG Assignments – Lab 4 README
 
-## functions completed
-- [X] barycentric coordinates
-- [X] Phong shading
-- [X] Flat shading
-- [X] Gouraud shading
-- [X] Bonus: Texture Shader
+## 1. 完成的項目
 
-## how to implement?
-### Barycentric Coordinates 
-`util::barycentric(Vector3 P, Vector4[] verts)`
+| 項目 | 函式 / 類別 | 狀態 |
+|---|---|---|
+| Barycentric Coordinates | `util::barycentric()` | ✅ |
+| Phong Shading | `PhongMaterial` / `PhongVertexShader` / `PhongFragmentShader` | ✅ |
+| Flat Shading | `FlatMaterial` / `FlatVertexShader` / `FlatFragmentShader` | ✅ |
+| Gouraud Shading | `GouraudMaterial` / `GouraudVertexShader` / `GouraudFragmentShader` | ✅ |
+| Bonus: Texture Shader | `TextureMaterial` / `TextureVertexShader` / `TextureFragmentShader` | ✅ |
 
-reference:
-* https://www.dowen.idv.tw/2016/09/12/%E9%87%8D%E5%BF%83%E5%BA%A7%E6%A8%99%E7%B3%BB%E7%B5%B1/
-* https://blog.csdn.net/seizeF/article/details/92760068
+## 2. 實作說明
 
-barycentric coordinate of point `P` in triangle `ABC` is:
+### 2.1 Barycentric Coordinates
 
-$P = {\lambda}_A A + {\lambda}_B B + {\lambda}_C C$
+先把三個頂點除以 w，在 NDC 平面上解出螢幕空間的重心座標。令 `V0 = C − A`、`V1 = B − A`、`V2 = P − A`，則 `V2 = u·V0 + v·V1`。兩邊分別對 V0、V1 做內積，可得二元一次聯立方程式，解出 u、v 後：
 
-we can get 3 coefficient in the equation above by solving `u` and `v` in equation below:
+```
+λA = 1 − u − v,  λB = v,  λC = u
+```
 
-$P - A = u * (B - A) + v * (C - A) $
+透視投影後，屬性在螢幕上不再是線性變化，因此需做 **Perspective-Correct Interpolation**：各權重除以該頂點的 w，再重新正規化使總和為 1。
 
-then we have:
+```java
+float alpha = lamdaA / AW.w;
+float beta  = lamdaB / BW.w;
+float gamma = lamdaC / CW.w;
 
-$P = (1 - u - v) * A + v * B + u * C $
+float sum = alpha + beta + gamma;
+alpha /= sum;
+beta  /= sum;
+gamma /= sum;
+```
 
-where $(1 - u - v) = {\lambda}_A, v = {\lambda}_B, u = {\lambda}_C$
+### 2.3 光照模型
 
-now, we have barycentric coordinates of screen space, we need to consider perspective divide (w). then we have **perspective-correct interpolation** as below:
+三種著色法都使用 **Phong reflection model**，差別在於計算的位置與頻率。
 
-$({\lambda}_A attribute_A/wA + {\lambda}_B attribute_B/wB + {\lambda}_C attribute_C/wC)/({\lambda}_A/wA + {\lambda}_B/wB + {\lambda}_C/wC) $
+```
+I = Ka·Ip  +  Kd·Ip·C·max(0, N·L)  +  Ks·Ip·Cl·max(0, R·V)^m
+R = normalize(2(N·L)N − L)
+```
 
-![image](/Lab_4/data/checker.png)
+| 符號 | 意義 |
+|---|---|
+| Ip | 光源強度 `light.intensity` |
+| Cl | 光源顏色 `light.light_color` |
+| C | `light_color` 與物體顏色 `albedo` 逐分量相乘 |
+| N / L / V / R | 法向量 / 指向光源 / 指向相機 / 反射方向 |
 
----
-### 3 shading
-`GameObject` calls `Material`, `Material` determines what  necessary parameters should be passed to the `ColorShaders`. `VertexShader` passes variables that need to be interpolated to `GameObject`, after interpolation, results are passed to `FragmentShader`. `FragmentShader` passes results of **Phong lighting** to `GamdObject`
+預設參數為 `Ka = (0.3, 0.3, 0.3)`、`Kd = 0.5`、`Ks = 0.5`、`m = 20`。環境光項不受物體顏色與光源顏色影響。
 
-lighting function is the same for 3 shading method (Phong lighting = ambient + diffuse + specular), but in different part of shader
+### 2.4 Phong Shading（逐像素）
 
-$ambient = I_a * K_a $
+Vertex Shader 輸出世界座標與世界法向量：
 
-$diffuse = I_p * K_d * max(0, \vec N \cdot \vec L) $
+```java
+gl_Position[i] = MVP.mult(aVertexPosition[i].getVector4(1.0));
+w_position[i]  = M.mult(aVertexPosition[i].getVector4(1.0));
+w_normal[i]    = M.mult(aVertexNormal[i].getVector4(0.0));
+```
 
-$specular = I_p * K_s * (max(0, \vec R \cdot \vec V))^m $
+位置用 `w = 1`（受平移影響），方向用 `w = 0`（不受平移影響）。Fragment Shader 對**內插後的法向量**重新正規化，再逐像素計算光照，因此高光最平滑，但計算量最大。
 
-$lighting = ambient + diffuse + specular $
+### 2.5 Flat Shading（每個三角形一組資料）
 
----
-### Phong shading
-`Material::PhongMaterial`, `ColorShader::PhongVertexShader`, `ColorShader::PhongFragmentShader`
+Vertex Shader 取三角形第一個頂點的位置與法向量，讓三個頂點輸出相同的值：
 
-reference:
-* https://cg2010studio.com/2011/11/01/flat%E3%80%81gouraud%E3%80%81phong-shading%E7%9A%84%E5%B7%AE%E5%88%A5-comparison-flat-gouraud-phong-shading/
-* https://www.geeksforgeeks.org/computer-graphics/phong-shading-computer-graphics/
+```java
+for (int i = 0; i < gl_Position.length; i++) {
+    gl_Position[i] = MVP.mult(aVertexPosition[i].getVector4(1.0));
+    w_position[i]  = world_pos;
+    w_normal[i]    = world_face_normal;
+}
+```
 
-We pass `normal`, `position` and `modle matrix` from material to `VertexShader`, compute its `world normal` and `world position`. Then **do interpolation on normals**, return results to `FragmentShader` and calculate lighting using interpolated normals and relative parameters passed from material (Ka, Kd, Ks, m...).
+內插相同的值結果不變，所以整個三角形的 N、L、V 一致，呈現稜角分明的面狀效果。
 
-![image](/Lab_4/data/phong.png)
+### 2.6 Gouraud Shading（逐頂點）
 
----
-### Flat shading
-`Material::FlatMaterial`, `ColorShader::FlatVertexShader`, `ColorShader::FlatFragmentShader`
+在 Vertex Shader 就算好三個頂點的顏色，因此 `GouraudMaterial` 需把 `Ka, Kd, Ks, m, albedo` 一併傳入。Fragment Shader 只回傳內插後的顏色。
 
-reference:
-* https://www.geeksforgeeks.org/computer-graphics/constant-intensity-shading-in-computer-graphics/
+```java
+v_color[i] = illumination.getVector4(1.0);   // Vertex Shader
+```
 
-We pass `normal`, `position` and `modle matrix` from material to `VertexShader`, **compute `world normal` and `world position` of one point**. Then in `FragmentShader`, calculate lighting using interpolated normal and relative parameters passed from material (Ka, Kd, Ks, m...).
+速度較快，但落在三角形內部的高光可能變弱或消失。
 
-![image](/Lab_4/data/flat.png)
+### 2.7 三種著色法比較
 
----
-### Gouraud shading
-`Material::GouraudMaterial`, `ColorShader::GouraudVertexShader`, `ColorShader::GouraudFragmentShader`
+| 方法 | 光照計算位置 | 內插內容 | 外觀 | 成本 |
+|---|---|---|---|---|
+| Flat | 每像素，但輸入整面相同 | 無實質變化 | 面與面邊界明顯 | 本實作仍逐像素計算 |
+| Gouraud | 每頂點 | 顏色 | 漸層平滑，高光易失真 | 低 |
+| Phong | 每像素 | 位置、法向量 | 最平滑，高光準確 | 高 |
 
-reference:
-* https://www.geeksforgeeks.org/computer-graphics/gouraud-shading-in-computer-graphics/
+### 2.8 Bonus：Texture Shader
 
-We pass `normal`, `position` and `modle matrix` from material to `VertexShader`, compute its `world normal` and `world position`. Compute lighting (color) in `VertexShader`, then **do interpolation on lighting (color)**. In `FragmentShader`, directly return results of color interpolation.
+新增繼承 `Material` 與 Shader 的類別：
 
-![image](/Lab_4/data/gouraud.png)
+- `TextureMaterial` 建構時開啟檔案視窗選擇貼圖，並以 `loadImage()` 讀入。
+- Vertex Shader 除了位置與法向量，另外輸出 UV。
+- Fragment Shader 以內插後的 UV 取樣（nearest neighbor），取得的顏色取代 `albedo`，再套用 Phong 光照。
 
----
-### Bonus: Texture Shader
-`Material::TextureMaterial`, `ColorShader::TextureVertexShader`, `ColorShader::TextureFragmentShader`
+```java
+int tx = int(u * (texture.width  - 1));
+int ty = int((1.0 - v) * (texture.height - 1));
+int c  = texture.pixels[ty * texture.width + tx];
+```
 
-Inherit from `Material` and `Shader`.
+UV 的 v 軸向上、影像的 y 軸向下，所以需要 `1.0 - v`。
 
-In `TextureMaterial`constructor, add `selectFile()` and `loadImage(path)` to load texture file. Also, passing `uv` of triangle to `VertexShader`, passing `texture` to `FragmentShader`.
+**操作方式**：點選材質按鈕依序切換 Phong → Texture → Depth → Flat → Gouraud。選貼圖時，需將檔案類型由「Obj Files」改為「All Files」。模型必須含有 UV。
 
-In `VertexShader`, return `uv` for latter interpolation. In `FragmentShader`, using interpolated `uv` to compute corresponding pixel coordinates `(tx, ty)` in `texture`. Noted that `pixels` are stored in one-dimensional array, thus we accessed them using index `ty * texture.width + tx`.
 
-Also, in `Renderer.pde`, add case `TM` in `materialButton`. The order is `Phong` -> `Texture` -> `Depth` -> `Flat` -> `Gouraud`.
 
-![image](/Lab_4/data/block.png)
-![image](/Lab_4/data/glass.png)
-![image](/Lab_4/data/road.png)
+## 5. LLM 使用說明
 
-## used LLM as assistance
-First I readed codes of classes `Material`, `Shader`, `Mesh`, but I did not really understand them. Then, I asked `ChatGPT` about relation between three classes, figuring out the structure with LLM.
+Texture Shader使用LLM提供想法及完成部分程式撰寫及debug。
+本 README 使用 Claude 協助撰寫。
