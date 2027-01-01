@@ -95,6 +95,9 @@ v_color[i] = illumination.getVector4(1.0);   // Vertex Shader
 | Gouraud | 每頂點 | 顏色 | 漸層平滑，高光易失真 | 低 |
 | Phong | 每像素 | 位置、法向量 | 最平滑，高光準確 | 高 |
 <img width="733" height="438" alt="image" src="https://github.com/user-attachments/assets/afc0399d-7865-4fac-b5c1-2e3337ca05e2" />
+<img width="729" height="429" alt="image" src="https://github.com/user-attachments/assets/80e0e482-b228-4ec7-abdd-9c39038acd9b" />
+<img width="742" height="421" alt="image" src="https://github.com/user-attachments/assets/ae9e6f74-a318-4daf-8c7e-6dbff0eb6e42" />
+
 
 ### 2.8 Bonus：Texture Shader
 
@@ -113,6 +116,7 @@ int c  = texture.pixels[ty * texture.width + tx];
 UV 的 v 軸向上、影像的 y 軸向下，所以需要 `1.0 - v`。
 
 **操作方式**：點選材質按鈕依序切換 Phong → Texture → Depth → Flat → Gouraud。選貼圖時，需將檔案類型由「Obj Files」改為「All Files」。模型必須含有 UV。
+<img width="734" height="431" alt="image" src="https://github.com/user-attachments/assets/4d931de2-fb82-4985-b51d-a738671e4591" />
 
 
 
